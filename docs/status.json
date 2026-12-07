@@ -1,1 +1,1 @@
-{"alert":null,"last_run":{"delay":3.0,"error":0,"finished":"2026-12-07T20:46:26Z","not_public":3939,"public":62,"rejected_skipped":0,"requests":4001,"seconds":2431.9,"unknown":0,"workers":5},"public_total":62,"range":[1000,5000],"updated_at":"2026-12-07T20:46:26Z"}
+{"alert":null,"last_run":{"delay":3.0,"error":0,"finished":"2026-12-07T21:27:34Z","not_public":3939,"public":62,"rejected_skipped":0,"requests":4001,"seconds":2429.5,"unknown":0,"workers":5},"public_total":62,"range":[1000,5000],"updated_at":"2026-12-07T21:27:34Z"}
