@@ -1,10 +1,16 @@
 name: scan
 
-# Full anonymous sweep of paper ids 1000..5000 every 10 minutes; results are
+# Full anonymous sweep of paper ids 1000..5000 once every hour; results are
 # committed to docs/ and served by GitHub Pages.
+#
+# GitHub's cron scheduler is best-effort (runs are routinely delayed by minutes
+# or hours), so the job does not depend on it alone: once started it keeps
+# looping  scan -> commit -> wait -> scan  for about 2.5 hours and then
+# re-queues itself through workflow_dispatch.  The cron entry only has to
+# restart the chain if it ever breaks.
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "0 * * * *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -14,17 +20,24 @@ on:
 
 permissions:
   contents: write
+  actions: write        # allows the job to re-queue itself (workflow_dispatch)
 
-# never two sweeps at once; a new scheduled run waits for (or replaces a
-# still-pending) older one instead of piling up
+# never two sweeps at once: a new run (cron or self-dispatched) waits until the
+# running one finishes; extra pending runs collapse into the newest one
 concurrency:
   group: scan
   cancel-in-progress: false
 
+env:
+  SCAN_WORKERS: ${{ vars.SCAN_WORKERS || '5' }}
+  SCAN_DELAY: ${{ vars.SCAN_DELAY || '3.0' }}
+  SWEEP_INTERVAL_MIN: "60"   # start a new sweep every N minutes
+  MAX_RUN_MIN: "150"         # hand over to a fresh run after this many minutes
+
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 170
     steps:
       - uses: actions/checkout@v4
 
@@ -32,20 +45,51 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Scan public paper pages (1000-5000)
+      - name: Sweep loop (scan, commit, wait, repeat)
         env:
-          SCAN_WORKERS: ${{ vars.SCAN_WORKERS || '5' }}
-          SCAN_DELAY: ${{ vars.SCAN_DELAY || '0.6' }}
-        run: python scanner.py
-
-      - name: Commit results
+          GH_TOKEN: ${{ github.token }}
         run: |
+          date +%s > "$RUNNER_TEMP/run_start"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/papers.json docs/status.json
-          if git diff --cached --quiet; then
-            echo "no data changes"
-            exit 0
+          run_start=$(date +%s)
+          sweep=0
+          while :; do
+            sweep=$((sweep + 1))
+            echo "=== sweep $sweep started at $(date -u +%H:%M:%SZ) ==="
+            t0=$(date +%s)
+            python scanner.py
+            git add docs/papers.json docs/status.json
+            if git diff --cached --quiet; then
+              echo "no data changes"
+            else
+              git commit -m "data: update paper status [skip ci]"
+              git push
+            fi
+            if [ $(( ($(date +%s) - run_start) / 60 )) -ge "$MAX_RUN_MIN" ]; then
+              echo "max run time reached, handing over"
+              break
+            fi
+            wait=$(( SWEEP_INTERVAL_MIN * 60 - ($(date +%s) - t0) ))
+            if [ "$wait" -gt 0 ]; then
+              echo "sleeping ${wait}s before the next sweep"
+              sleep "$wait"
+            fi
+          done
+
+      - name: Re-queue the next run
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Only re-queue if the loop actually ran for a while; a run that fails
+          # within seconds (checkout/setup problem) must not spin in a loop,
+          # so in that case the cron schedule is left to restart things.
+          f="$RUNNER_TEMP/run_start"
+          if [ -f "$f" ] && [ $(( ($(date +%s) - $(cat "$f")) / 60 )) -ge 1 ]; then
+            sleep 20   # let the final push settle
+            gh workflow run scan.yml --ref main
+            echo "re-queued next run"
+          else
+            echo "run ended too early; not re-queuing (cron will restart)"
           fi
-          git commit -m "data: update paper status [skip ci]"
-          git push

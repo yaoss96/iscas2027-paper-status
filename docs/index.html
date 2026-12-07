@@ -51,7 +51,7 @@ footer div { margin-top:4px; }
 <body>
 <div class="wrap">
   <h1>ISCAS 2027 论文状态 <small>Paper Status</small></h1>
-  <div class="sub">数据来源：epapers2.org 公开页面（匿名可见，仅收录已有公开状态的论文）· 扫描范围 Paper ID 1000–5000 · 页面每 60 秒自动刷新，后台每 10 分钟重新扫描一轮</div>
+  <div class="sub">数据来源：epapers2.org 公开页面（匿名可见，仅收录已有公开状态的论文）· 扫描范围 Paper ID 1000–5000 · 页面每 60 秒自动刷新，后台每小时重新扫描一轮（一轮约 40 分钟）</div>
 
   <div class="cards">
     <div class="card"><div class="k">公开论文 / Public papers</div><div class="v" id="c-public">–</div><div class="s" id="c-public-sub">&nbsp;</div></div>
@@ -154,7 +154,7 @@ footer div { margin-top:4px; }
     var lr = status.last_run || {};
     var ps = (papers && papers.papers) || {};
     $('c-public').textContent = lr.public != null ? lr.public : Object.keys(ps).length;
-    $('c-public-sub').textContent = papers ? ('数据更新于 ' + rel(papers.updated_at)) : '等待首轮扫描';
+    $('c-public-sub').textContent = papers ? ('公开名单上次变化于 ' + rel(papers.updated_at)) : '等待首轮扫描';
     $('c-notpublic').textContent = lr.not_public != null ? lr.not_public : '–';
     $('c-notpublic').nextElementSibling.textContent = '返回登录页，无公开状态' + (lr.error ? '（本轮 ' + lr.error + ' 个请求错误）' : '');
     $('c-finished').textContent = rel(lr.finished);
@@ -186,7 +186,7 @@ footer div { margin-top:4px; }
       tb.appendChild(tr);
     }
     var em = $('empty');
-    if (arr.length === 0) { em.style.display = 'block'; em.textContent = papers ? '没有匹配的论文' : '暂无数据：等待首轮扫描完成（约 10 分钟）'; }
+    if (arr.length === 0) { em.style.display = 'block'; em.textContent = papers ? '没有匹配的论文' : '暂无数据：等待首轮扫描完成（约 40 分钟）'; }
     else if (arr.length > n) { em.style.display = 'block'; em.textContent = '仅显示前 ' + n + ' 条，共 ' + arr.length + ' 条，请用搜索缩小范围'; }
     else { em.style.display = 'none'; }
   }

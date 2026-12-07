@@ -19,8 +19,8 @@ Usage:
     python scanner.py --start 1000 --end 1060 --out-dir DIR   # quick test
 
 Environment: SCAN_WORKERS (default 5), SCAN_DELAY (seconds between requests per
-worker, default 0.6).  One keep-alive HTTPS connection per worker; with these
-defaults a full sweep of 4001 ids takes about 8 minutes from GitHub Actions.
+worker, default 3.0).  One keep-alive HTTPS connection per worker; with these
+defaults a full sweep of 4001 ids takes about 40 minutes from GitHub Actions.
 """
 import argparse
 import html
@@ -148,9 +148,9 @@ def main():
     ap.add_argument("--start", type=int, default=1000)
     ap.add_argument("--end", type=int, default=5000)
     ap.add_argument("--workers", type=int, default=int(os.environ.get("SCAN_WORKERS", "5")))
-    ap.add_argument("--delay", type=float, default=float(os.environ.get("SCAN_DELAY", "0.6")),
-                    help="seconds between requests, per worker (0.6 x 5 workers keeps a full "
-                         "sweep under 10 minutes at roughly 7 requests/second)")
+    ap.add_argument("--delay", type=float, default=float(os.environ.get("SCAN_DELAY", "3.0")),
+                    help="seconds between requests, per worker (3.0 x 5 workers is about "
+                         "1.7 requests/second; a full sweep takes roughly 40 minutes)")
     ap.add_argument("--timeout", type=float, default=20.0)
     ap.add_argument("--retries", type=int, default=4)
     ap.add_argument("--include-rejects", action="store_true",
@@ -212,6 +212,8 @@ def main():
         alert = "more than half of the responses had an unknown layout; papers.json left unchanged"
     elif stats["error"] > 0.5 * len(ids) and prev:
         alert = "more than half of the requests failed; papers.json left unchanged"
+    elif not papers and prev:
+        alert = "no public paper pages found in this sweep; previous data kept"
     else:
         old = load_json(ppath)
         if old.get("papers") != papers:
