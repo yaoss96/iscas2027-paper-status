@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ISCAS 2027 论文状态 · Paper Status</title>
+<style>
+:root { color-scheme: light dark;
+  --bg:#f6f7f9; --card:#fff; --fg:#1f2328; --muted:#6b7280; --line:#e5e7eb; --accent:#0969da;
+  --ok:#1a7f37; --okbg:#dafbe1; --info:#1d4ed8; --infobg:#dbeafe; --warn:#9a6700; --warnbg:#fff8c5; }
+@media (prefers-color-scheme: dark) { :root {
+  --bg:#0d1117; --card:#161b22; --fg:#e6edf3; --muted:#8b949e; --line:#30363d; --accent:#58a6ff;
+  --ok:#3fb950; --okbg:#12261e; --info:#6cb6ff; --infobg:#0c2d6b; --warn:#d29922; --warnbg:#3b2f04; } }
+* { box-sizing: border-box; }
+body { margin:0; font:15px/1.5 -apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif; background:var(--bg); color:var(--fg); }
+a { color:var(--accent); text-decoration:none; } a:hover { text-decoration:underline; }
+.wrap { max-width:1200px; margin:0 auto; padding:20px 16px 48px; }
+h1 { font-size:22px; margin:0 0 4px; }
+h1 small { font-size:14px; font-weight:500; color:var(--muted); margin-left:8px; }
+.sub { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; margin-bottom:12px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+.card .k { font-size:12px; color:var(--muted); }
+.card .v { font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; }
+.card .s { font-size:12px; color:var(--muted); }
+.status { font-size:13px; color:var(--muted); margin:4px 0 10px; min-height:18px; }
+.status.err { color:var(--warn); }
+.bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; }
+input[type=search], select { background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:6px 8px; font:inherit; }
+input[type=search] { flex:1; min-width:220px; }
+button { background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:6px 10px; font:inherit; cursor:pointer; }
+button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+label.opt { font-size:13px; color:var(--muted); }
+.tablewrap { overflow-x:auto; border:1px solid var(--line); border-radius:8px; background:var(--card); }
+table { width:100%; border-collapse:collapse; }
+th, td { padding:8px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+th { font-size:12px; color:var(--muted); font-weight:600; white-space:nowrap; cursor:pointer; user-select:none; }
+th:hover { color:var(--fg); }
+tr:last-child td { border-bottom:none; }
+td.id a { font-family:ui-monospace,Consolas,monospace; }
+td.t { color:var(--muted); font-size:12px; white-space:nowrap; }
+.badge { display:inline-block; font-size:12px; padding:1px 7px; border-radius:999px; background:var(--okbg); color:var(--ok); white-space:nowrap; }
+.badge.poster { background:var(--infobg); color:var(--info); }
+.badge.other { background:var(--warnbg); color:var(--warn); }
+.new { font-size:11px; color:var(--accent); margin-left:6px; }
+.empty { padding:28px 16px; text-align:center; color:var(--muted); }
+footer { margin-top:18px; font-size:12px; color:var(--muted); }
+footer div { margin-top:4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ISCAS 2027 论文状态 <small>Paper Status</small></h1>
+  <div class="sub">数据来源：epapers2.org 公开页面（匿名可见，仅收录已有公开状态的论文）· 扫描范围 Paper ID 1000–5000 · 页面每 60 秒自动刷新，后台每 10 分钟重新扫描一轮</div>
+
+  <div class="cards">
+    <div class="card"><div class="k">公开论文 / Public papers</div><div class="v" id="c-public">–</div><div class="s" id="c-public-sub">&nbsp;</div></div>
+    <div class="card"><div class="k">非公开 ID / Not public</div><div class="v" id="c-notpublic">–</div><div class="s">返回登录页，无公开状态</div></div>
+    <div class="card"><div class="k">最近一轮完成 / Last sweep</div><div class="v" id="c-finished" style="font-size:18px">–</div><div class="s" id="c-finished-sub">&nbsp;</div></div>
+    <div class="card"><div class="k">下次刷新 / Next refresh</div><div class="v" id="c-countdown">–</div><div class="s"><a href="#" id="toggle">暂停自动刷新</a></div></div>
+  </div>
+  <div class="status" id="status">加载中…</div>
+
+  <div class="bar">
+    <input type="search" id="q" placeholder="搜索 Paper ID、标题或 Track…">
+    <select id="decision"><option value="">全部决定 / All decisions</option></select>
+    <label class="opt"><input type="checkbox" id="onlynew"> 只看 24 小时内新增</label>
+    <button class="primary" id="refresh">立即刷新</button>
+  </div>
+
+  <div class="tablewrap">
+    <table>
+      <thead><tr>
+        <th data-sort="id">Paper ID</th>
+        <th data-sort="title">标题 / Title</th>
+        <th data-sort="track">Track</th>
+        <th data-sort="decision">决定 / Decision</th>
+        <th data-sort="session">Session</th>
+        <th data-sort="first_seen">首次发现 / First seen</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" style="display:none"></div>
+  </div>
+
+  <footer>
+    <div>说明：本页只展示 epapers2 系统对匿名访客公开的论文页面内容；决定为拒稿的投稿不会被列出。点击 Paper ID 可打开原始页面。</div>
+    <div>源码与扫描脚本：<a href="https://github.com/yaoss96/iscas2027-paper-status" target="_blank" rel="noopener">yaoss96/iscas2027-paper-status</a> · 扫描并发与间隔可在仓库 Variables（SCAN_WORKERS / SCAN_DELAY）中调整</div>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var REFRESH_MS = 60000, ROWS_LIMIT = 600, DAY = 86400000;
+  var papers = null, status = null;
+  var state = { q: '', decision: '', onlynew: false, sort: 'id', dir: 1, auto: true, left: REFRESH_MS / 1000 };
+  function $(id) { return document.getElementById(id); }
+
+  function rel(iso) {
+    if (!iso) return '';
+    var t = Date.parse(iso); if (isNaN(t)) return iso;
+    var s = Math.max(0, (Date.now() - t) / 1000);
+    if (s < 60) return Math.floor(s) + ' 秒前';
+    if (s < 3600) return Math.floor(s / 60) + ' 分钟前';
+    if (s < DAY) return Math.floor(s / 3600) + ' 小时前';
+    return Math.floor(s / DAY) + ' 天前';
+  }
+  function fmt(iso) {
+    var t = Date.parse(iso); return isNaN(t) ? (iso || '') : new Date(t).toLocaleString('zh-CN', { hour12: false });
+  }
+  function getJSON(name) {
+    return fetch(name + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error(name + ' HTTP ' + r.status);
+      return r.json();
+    });
+  }
+  function load() {
+    return Promise.all([getJSON('papers.json'), getJSON('status.json')]).then(function (p) {
+      papers = p[0]; status = p[1];
+      $('status').className = 'status';
+      $('status').textContent = (status.alert ? '注意：' + status.alert : '');
+      render();
+    }).catch(function (e) {
+      $('status').className = 'status err';
+      $('status').textContent = '拉取失败：' + e.message + (papers ? '（保留上次数据）' : '（等待首轮扫描完成）');
+    });
+  }
+  function list() {
+    var q = state.q.trim().toLowerCase(), arr = [], ps = (papers && papers.papers) || {};
+    Object.keys(ps).forEach(function (id) {
+      var p = ps[id];
+      if (state.decision && p.decision !== state.decision) return;
+      if (state.onlynew && Date.now() - Date.parse(p.first_seen) > DAY) return;
+      if (q && (id + ' ' + p.title + ' ' + (p.track_id || '') + ' ' + (p.track || '') + ' ' + (p.secondary_track || '') + ' ' + (p.decision || '')).toLowerCase().indexOf(q) < 0) return;
+      arr.push({ id: +id, p: p });
+    });
+    var key = state.sort, dir = state.dir;
+    arr.sort(function (a, b) {
+      var x, y;
+      if (key === 'id') { x = a.id; y = b.id; }
+      else { x = (a.p[key] || '').toLowerCase(); y = (b.p[key] || '').toLowerCase(); if (x === y) { x = a.id; y = b.id; } }
+      return x < y ? -dir : x > y ? dir : 0;
+    });
+    return arr;
+  }
+  function badgeClass(d) {
+    d = (d || '').toLowerCase();
+    if (d.indexOf('lecture') >= 0) return 'badge';
+    if (d.indexOf('poster') >= 0) return 'badge poster';
+    return 'badge other';
+  }
+  function render() {
+    if (!status) return;
+    var lr = status.last_run || {};
+    var ps = (papers && papers.papers) || {};
+    $('c-public').textContent = lr.public != null ? lr.public : Object.keys(ps).length;
+    $('c-public-sub').textContent = papers ? ('数据更新于 ' + rel(papers.updated_at)) : '等待首轮扫描';
+    $('c-notpublic').textContent = lr.not_public != null ? lr.not_public : '–';
+    if (lr.error) $('c-notpublic').textContent += '（' + lr.error + ' 个请求错误）';
+    $('c-finished').textContent = rel(lr.finished);
+    $('c-finished-sub').textContent = lr.requests ? (lr.requests + ' 个 ID · ' + lr.seconds + ' 秒' + (lr.rejected_skipped ? ' · ' + lr.rejected_skipped + ' 个拒稿未列出' : '')) : '';
+
+    var seen = {}, sel = $('decision'), cur = state.decision, opts = '<option value="">全部决定 / All decisions</option>';
+    Object.keys(ps).forEach(function (id) { var d = ps[id].decision || ''; seen[d] = (seen[d] || 0) + 1; });
+    Object.keys(seen).sort().forEach(function (d) {
+      opts += '<option value="' + d.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') + '">' + d.replace(/&/g, '&amp;').replace(/</g, '&lt;') + ' (' + seen[d] + ')</option>';
+    });
+    sel.innerHTML = opts;
+    if (cur && !seen[cur]) state.decision = '';
+    sel.value = state.decision;
+
+    var arr = list(), tb = $('rows'), n = Math.min(arr.length, ROWS_LIMIT), now = Date.now();
+    tb.textContent = '';
+    for (var i = 0; i < n; i++) {
+      var id = arr[i].id, p = arr[i].p, tr = document.createElement('tr');
+      var tdId = document.createElement('td'); tdId.className = 'id';
+      var a = document.createElement('a'); a.href = 'https://epapers2.org/iscas2027/ESR/paper_details.php?paper_id=' + id; a.target = '_blank'; a.rel = 'noopener'; a.textContent = id; tdId.appendChild(a);
+      var tdT = document.createElement('td'); tdT.textContent = p.title || '';
+      if (p.first_seen && now - Date.parse(p.first_seen) < DAY) { var sp = document.createElement('span'); sp.className = 'new'; sp.textContent = '新'; tdT.appendChild(sp); }
+      var tdTr = document.createElement('td'); tdTr.textContent = p.track_id ? (p.track_id + '  ' + (p.track || '')) : (p.track || '');
+      if (p.secondary_track) { var d2 = document.createElement('div'); d2.className = 't'; d2.textContent = '次 Track: ' + p.secondary_track; tdTr.appendChild(d2); }
+      var tdD = document.createElement('td'); var b = document.createElement('span'); b.className = badgeClass(p.decision); b.textContent = p.decision || '–'; tdD.appendChild(b);
+      var tdS = document.createElement('td'); tdS.textContent = p.session || '';
+      var tdF = document.createElement('td'); tdF.className = 't'; tdF.textContent = rel(p.first_seen); tdF.title = fmt(p.first_seen);
+      tr.appendChild(tdId); tr.appendChild(tdT); tr.appendChild(tdTr); tr.appendChild(tdD); tr.appendChild(tdS); tr.appendChild(tdF);
+      tb.appendChild(tr);
+    }
+    var em = $('empty');
+    if (arr.length === 0) { em.style.display = 'block'; em.textContent = papers ? '没有匹配的论文' : '暂无数据：等待首轮扫描完成（约 10 分钟）'; }
+    else if (arr.length > n) { em.style.display = 'block'; em.textContent = '仅显示前 ' + n + ' 条，共 ' + arr.length + ' 条，请用搜索缩小范围'; }
+    else { em.style.display = 'none'; }
+  }
+
+  $('q').addEventListener('input', function () { state.q = this.value; render(); });
+  $('decision').addEventListener('change', function () { state.decision = this.value; render(); });
+  $('onlynew').addEventListener('change', function () { state.onlynew = this.checked; render(); });
+  $('refresh').addEventListener('click', function () { load(); state.left = REFRESH_MS / 1000; });
+  $('toggle').addEventListener('click', function (e) { e.preventDefault(); state.auto = !state.auto; this.textContent = state.auto ? '暂停自动刷新' : '恢复自动刷新'; });
+  Array.prototype.forEach.call(document.querySelectorAll('th[data-sort]'), function (th) {
+    th.addEventListener('click', function () {
+      var k = th.getAttribute('data-sort');
+      if (state.sort === k) state.dir = -state.dir; else { state.sort = k; state.dir = 1; }
+      render();
+    });
+  });
+  setInterval(function () {
+    if (state.auto) {
+      state.left--;
+      if (state.left <= 0) { load(); state.left = REFRESH_MS / 1000; }
+    }
+    $('c-countdown').textContent = state.auto ? state.left + 's' : '已暂停';
+  }, 1000);
+  load();
+})();
+</script>
+</body>
+</html>
