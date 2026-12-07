@@ -51,13 +51,12 @@ footer div { margin-top:4px; }
 <body>
 <div class="wrap">
   <h1>ISCAS 2027 论文状态 <small>Paper Status</small></h1>
-  <div class="sub">数据来源：epapers2.org 公开页面（匿名可见，仅收录已有公开状态的论文）· 扫描范围 Paper ID 1000–5000 · 页面每 60 秒自动刷新，后台每小时重新扫描一轮（一轮约 40 分钟）</div>
+  <div class="sub">数据来源：epapers2.org 公开页面（匿名可见，仅收录已有公开状态的论文）· 扫描范围 Paper ID 1000–5000 · 后台每小时重新扫描一轮（一轮约 40 分钟），打开或刷新本页即可看到最新结果</div>
 
   <div class="cards">
     <div class="card"><div class="k">公开论文 / Public papers</div><div class="v" id="c-public">–</div><div class="s" id="c-public-sub">&nbsp;</div></div>
     <div class="card"><div class="k">非公开 ID / Not public</div><div class="v" id="c-notpublic">–</div><div class="s">返回登录页，无公开状态</div></div>
     <div class="card"><div class="k">最近一轮完成 / Last sweep</div><div class="v" id="c-finished" style="font-size:18px">–</div><div class="s" id="c-finished-sub">&nbsp;</div></div>
-    <div class="card"><div class="k">下次刷新 / Next refresh</div><div class="v" id="c-countdown">–</div><div class="s"><a href="#" id="toggle">暂停自动刷新</a></div></div>
   </div>
   <div class="status" id="status">加载中…</div>
 
@@ -91,9 +90,9 @@ footer div { margin-top:4px; }
 
 <script>
 (function () {
-  var REFRESH_MS = 60000, ROWS_LIMIT = 600, DAY = 86400000;
+  var ROWS_LIMIT = 600, DAY = 86400000;
   var papers = null, status = null;
-  var state = { q: '', decision: '', onlynew: false, sort: 'id', dir: 1, auto: true, left: REFRESH_MS / 1000 };
+  var state = { q: '', decision: '', onlynew: false, sort: 'id', dir: 1 };
   function $(id) { return document.getElementById(id); }
 
   function rel(iso) {
@@ -194,8 +193,7 @@ footer div { margin-top:4px; }
   $('q').addEventListener('input', function () { state.q = this.value; render(); });
   $('decision').addEventListener('change', function () { state.decision = this.value; render(); });
   $('onlynew').addEventListener('change', function () { state.onlynew = this.checked; render(); });
-  $('refresh').addEventListener('click', function () { load(); state.left = REFRESH_MS / 1000; });
-  $('toggle').addEventListener('click', function (e) { e.preventDefault(); state.auto = !state.auto; this.textContent = state.auto ? '暂停自动刷新' : '恢复自动刷新'; });
+  $('refresh').addEventListener('click', function () { load(); });
   Array.prototype.forEach.call(document.querySelectorAll('th[data-sort]'), function (th) {
     th.addEventListener('click', function () {
       var k = th.getAttribute('data-sort');
@@ -203,13 +201,6 @@ footer div { margin-top:4px; }
       render();
     });
   });
-  setInterval(function () {
-    if (state.auto) {
-      state.left--;
-      if (state.left <= 0) { load(); state.left = REFRESH_MS / 1000; }
-    }
-    $('c-countdown').textContent = state.auto ? state.left + 's' : '已暂停';
-  }, 1000);
   load();
 })();
 </script>
