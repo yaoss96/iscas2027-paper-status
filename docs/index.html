@@ -156,7 +156,7 @@ footer div { margin-top:4px; }
     $('c-public').textContent = lr.public != null ? lr.public : Object.keys(ps).length;
     $('c-public-sub').textContent = papers ? ('数据更新于 ' + rel(papers.updated_at)) : '等待首轮扫描';
     $('c-notpublic').textContent = lr.not_public != null ? lr.not_public : '–';
-    if (lr.error) $('c-notpublic').textContent += '（' + lr.error + ' 个请求错误）';
+    $('c-notpublic').nextElementSibling.textContent = '返回登录页，无公开状态' + (lr.error ? '（本轮 ' + lr.error + ' 个请求错误）' : '');
     $('c-finished').textContent = rel(lr.finished);
     $('c-finished-sub').textContent = lr.requests ? (lr.requests + ' 个 ID · ' + lr.seconds + ' 秒' + (lr.rejected_skipped ? ' · ' + lr.rejected_skipped + ' 个拒稿未列出' : '')) : '';
 
