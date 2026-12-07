@@ -35,17 +35,17 @@ jobs:
       - name: Scan public paper pages (1000-5000)
         env:
           SCAN_WORKERS: ${{ vars.SCAN_WORKERS || '5' }}
-          SCAN_DELAY: ${{ vars.SCAN_DELAY || '0.1' }}
+          SCAN_DELAY: ${{ vars.SCAN_DELAY || '0.6' }}
         run: python scanner.py
 
       - name: Commit results
         run: |
-          if git diff --quiet -- docs/; then
-            echo "no data changes"
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/papers.json docs/status.json
+          if git diff --cached --quiet; then
+            echo "no data changes"
+            exit 0
+          fi
           git commit -m "data: update paper status [skip ci]"
           git push

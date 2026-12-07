@@ -19,7 +19,8 @@ Usage:
     python scanner.py --start 1000 --end 1060 --out-dir DIR   # quick test
 
 Environment: SCAN_WORKERS (default 5), SCAN_DELAY (seconds between requests per
-worker, default 0.1).  One keep-alive HTTPS connection per worker.
+worker, default 0.6).  One keep-alive HTTPS connection per worker; with these
+defaults a full sweep of 4001 ids takes about 8 minutes from GitHub Actions.
 """
 import argparse
 import html
@@ -147,8 +148,9 @@ def main():
     ap.add_argument("--start", type=int, default=1000)
     ap.add_argument("--end", type=int, default=5000)
     ap.add_argument("--workers", type=int, default=int(os.environ.get("SCAN_WORKERS", "5")))
-    ap.add_argument("--delay", type=float, default=float(os.environ.get("SCAN_DELAY", "0.1")),
-                    help="seconds between requests, per worker")
+    ap.add_argument("--delay", type=float, default=float(os.environ.get("SCAN_DELAY", "0.6")),
+                    help="seconds between requests, per worker (0.6 x 5 workers keeps a full "
+                         "sweep under 10 minutes at roughly 7 requests/second)")
     ap.add_argument("--timeout", type=float, default=20.0)
     ap.add_argument("--retries", type=int, default=4)
     ap.add_argument("--include-rejects", action="store_true",

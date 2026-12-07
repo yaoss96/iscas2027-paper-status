@@ -27,7 +27,8 @@
 在仓库 Settings → Secrets and variables → Actions → Variables 中设置：
 
   SCAN_WORKERS  并发连接数，默认 5
-  SCAN_DELAY    每个 worker 两次请求之间的间隔秒数，默认 0.1
+  SCAN_DELAY    每个 worker 两次请求之间的间隔秒数，默认 0.6（5 个 worker 合计约 7 请求/秒，
+                一轮 1000–5000 约 8 分钟，刚好满足每 10 分钟一轮；这是满足该周期的最低速率）
 
 也可以在 Actions 页面手动触发（workflow_dispatch），或本地运行：
 
