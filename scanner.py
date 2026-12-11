@@ -48,6 +48,7 @@ PAIR_RE = re.compile(
 )
 TAG_RE = re.compile(r"<[^>]+>")
 REJECT_RE = re.compile(r"reject", re.I)
+CHALLENGE_ABORT_AFTER = 20  # consecutive bot-challenge pages before giving up on a sweep
 
 
 def now_iso():
@@ -60,7 +61,9 @@ def clean(s):
 
 
 def parse(body):
-    """Classify one detail page: public paper, login wall, or unknown layout."""
+    """Classify one detail page: public paper, login wall, bot challenge, or unknown."""
+    if "One moment, please" in body:  # anti-bot interstitial of the epapers2 proxy
+        return {"status": "challenge"}
     if "Please login again" in body:
         return {"status": "not_public"}
     pairs = {clean(k).lower().rstrip(":"): clean(v) for k, v in PAIR_RE.findall(body)}
@@ -173,8 +176,9 @@ def main():
         jobs.put(None)
         threading.Thread(target=worker, args=(a, jobs, results), daemon=True).start()
 
-    stats = dict(public=0, not_public=0, rejected_skipped=0, unknown=0, error=0)
+    stats = dict(public=0, not_public=0, challenge=0, rejected_skipped=0, unknown=0, error=0)
     papers, error_ids, unknown_sample = {}, set(), None
+    consecutive_challenge, aborted = 0, False
     t0 = time.time()
     for i in range(1, len(ids) + 1):
         pid, body, err = results.get()
@@ -185,20 +189,33 @@ def main():
         else:
             p = parse(body)
             key = str(pid)
-            if p["status"] == "public":
-                if REJECT_RE.search(p.get("decision", "")) and not a.include_rejects:
-                    stats["rejected_skipped"] += 1  # never republish rejected submissions
-                else:
-                    stats["public"] += 1
-                    rec = {k: v for k, v in p.items() if k != "status"}
-                    rec["first_seen"] = (prev.get(key) or {}).get("first_seen", now_iso())
-                    papers[key] = rec
-            elif p["status"] == "not_public":
-                stats["not_public"] += 1
+            status = p["status"]
+            if status == "challenge":
+                stats["challenge"] += 1
+                consecutive_challenge += 1
+                if consecutive_challenge >= CHALLENGE_ABORT_AFTER:
+                    # The site is answering every request with its browser check.
+                    # Stop immediately instead of hammering it for the rest of the sweep.
+                    aborted = True
+                    print("bot challenge detected on %d consecutive ids; aborting sweep" % consecutive_challenge,
+                          file=sys.stderr)
+                    break
             else:
-                stats["unknown"] += 1
-                if unknown_sample is None:
-                    unknown_sample = (pid, body[:300])
+                consecutive_challenge = 0
+                if status == "public":
+                    if REJECT_RE.search(p.get("decision", "")) and not a.include_rejects:
+                        stats["rejected_skipped"] += 1  # never republish rejected submissions
+                    else:
+                        stats["public"] += 1
+                        rec = {k: v for k, v in p.items() if k != "status"}
+                        rec["first_seen"] = (prev.get(key) or {}).get("first_seen", now_iso())
+                        papers[key] = rec
+                elif status == "not_public":
+                    stats["not_public"] += 1
+                else:
+                    stats["unknown"] += 1
+                    if unknown_sample is None:
+                        unknown_sample = (pid, body[:300])
         if i % 500 == 0:
             print("progress %d/%d elapsed %.0fs %s" % (i, len(ids), time.time() - t0, json.dumps(stats)),
                   file=sys.stderr)
@@ -207,13 +224,18 @@ def main():
         if key in prev:
             papers[key] = prev[key]
 
+    # alert codes are translated into user-facing text by docs/index.html
     alert = None
-    if stats["unknown"] > 0.5 * len(ids) and prev:
-        alert = "more than half of the responses had an unknown layout; papers.json left unchanged"
+    if aborted:
+        alert = "challenge"
+    elif stats["unknown"] > 0.5 * len(ids) and prev:
+        alert = "unknown_layout"
     elif stats["error"] > 0.5 * len(ids) and prev:
-        alert = "more than half of the requests failed; papers.json left unchanged"
+        alert = "request_errors"
     elif not papers and prev:
-        alert = "no public paper pages found in this sweep; previous data kept"
+        alert = "empty"
+    if alert and prev:
+        pass  # suspicious sweep: keep the previous papers.json untouched
     else:
         old = load_json(ppath)
         if old.get("papers") != papers:
@@ -221,13 +243,13 @@ def main():
                                "papers": papers})
     write_json(spath, {
         "updated_at": now_iso(), "range": [a.start, a.end],
-        "last_run": dict(requests=len(ids), seconds=round(time.time() - t0, 1), finished=now_iso(),
-                         workers=nworkers, delay=a.delay, **stats),
-        "public_total": len(papers), "alert": alert,
+        "last_run": dict(requests=sum(stats.values()), seconds=round(time.time() - t0, 1),
+                         finished=now_iso(), aborted=aborted, workers=nworkers, delay=a.delay, **stats),
+        "public_total": len(papers) or len(prev), "alert": alert,
     })
 
     print("requests=%d public=%d run=%s elapsed=%.0fs out=%s"
-          % (len(ids), len(papers), json.dumps(stats), time.time() - t0, a.out_dir))
+          % (sum(stats.values()), len(papers), json.dumps(stats), time.time() - t0, a.out_dir))
     if unknown_sample:
         print("[warn] unknown response id=%d: %r" % unknown_sample, file=sys.stderr)
     if alert:

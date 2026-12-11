@@ -25,6 +25,7 @@ h1 small { font-size:14px; font-weight:500; color:var(--muted); margin-left:8px;
 .card .s { font-size:12px; color:var(--muted); }
 .status { font-size:13px; color:var(--muted); margin:4px 0 10px; min-height:18px; }
 .status.err { color:var(--warn); }
+.alert { background:var(--warnbg); color:var(--warn); border:1px solid var(--warn); border-radius:8px; padding:10px 12px; margin:0 0 12px; font-size:14px; line-height:1.6; }
 .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; }
 input[type=search], select { background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:6px 8px; font:inherit; }
 input[type=search] { flex:1; min-width:220px; }
@@ -58,6 +59,7 @@ footer div { margin-top:4px; }
     <div class="card"><div class="k">非公开 ID / Not public</div><div class="v" id="c-notpublic">–</div><div class="s">返回登录页，无公开状态</div></div>
     <div class="card"><div class="k">最近一轮完成 / Last sweep</div><div class="v" id="c-finished" style="font-size:18px">–</div><div class="s" id="c-finished-sub">&nbsp;</div></div>
   </div>
+  <div class="alert" id="alert" style="display:none"></div>
   <div class="status" id="status">加载中…</div>
 
   <div class="bar">
@@ -117,12 +119,24 @@ footer div { margin-top:4px; }
     return Promise.all([getJSON('papers.json'), getJSON('status.json')]).then(function (p) {
       papers = p[0]; status = p[1];
       $('status').className = 'status';
-      $('status').textContent = (status.alert ? '注意：' + status.alert : '');
+      $('status').textContent = '';
       render();
     }).catch(function (e) {
       $('status').className = 'status err';
       $('status').textContent = '拉取失败：' + e.message + (papers ? '（保留上次数据）' : '（等待首轮扫描完成）');
     });
+  }
+  var ALERTS = {
+    challenge: '目标站点 epapers2.org 启用了浏览器人机验证（所有请求都返回 “One moment, please...” 验证页），本轮扫描已提前中止。下表显示的是最后一次成功扫描（{when}）的结果；站点恢复后下一轮会自动更新。',
+    unknown_layout: '目标页面格式发生变化，无法解析，本轮未更新。下表显示的是最后一次成功扫描（{when}）的结果。',
+    request_errors: '本轮大部分请求失败（网络或站点临时不可用），未更新。下表显示的是最后一次成功扫描（{when}）的结果。',
+    empty: '本轮没有发现任何公开论文页面；为避免误删，保留最后一次成功扫描（{when}）的结果。'
+  };
+  function renderAlert() {
+    var el = $('alert'), code = status && status.alert;
+    if (!code || !ALERTS[code]) { el.style.display = 'none'; return; }
+    el.textContent = '注意：' + ALERTS[code].replace('{when}', papers ? fmt(papers.updated_at) : '未知时间');
+    el.style.display = 'block';
   }
   function list() {
     var q = state.q.trim().toLowerCase(), arr = [], ps = (papers && papers.papers) || {};
@@ -152,12 +166,14 @@ footer div { margin-top:4px; }
     if (!status) return;
     var lr = status.last_run || {};
     var ps = (papers && papers.papers) || {};
-    $('c-public').textContent = lr.public != null ? lr.public : Object.keys(ps).length;
-    $('c-public-sub').textContent = papers ? ('公开名单上次变化于 ' + rel(papers.updated_at)) : '等待首轮扫描';
-    $('c-notpublic').textContent = lr.not_public != null ? lr.not_public : '–';
-    $('c-notpublic').nextElementSibling.textContent = '返回登录页，无公开状态' + (lr.error ? '（本轮 ' + lr.error + ' 个请求错误）' : '');
+    var kept = Object.keys(ps).length;
+    renderAlert();
+    $('c-public').textContent = lr.public > 0 ? lr.public : kept;
+    $('c-public-sub').textContent = papers ? ('公开名单上次变化于 ' + rel(papers.updated_at) + (lr.public ? '' : '（保留的旧数据）')) : '等待首轮扫描';
+    $('c-notpublic').textContent = lr.aborted ? '未获取' : (lr.not_public != null ? lr.not_public : '–');
+    $('c-notpublic').nextElementSibling.textContent = lr.challenge ? ('本轮遇到 ' + lr.challenge + ' 个验证页后中止') : ('返回登录页，无公开状态' + (lr.error ? '（本轮 ' + lr.error + ' 个请求错误）' : ''));
     $('c-finished').textContent = rel(lr.finished);
-    $('c-finished-sub').textContent = lr.requests ? (lr.requests + ' 个 ID · ' + lr.seconds + ' 秒' + (lr.rejected_skipped ? ' · ' + lr.rejected_skipped + ' 个拒稿未列出' : '')) : '';
+    $('c-finished-sub').textContent = lr.requests ? (lr.requests + ' 个 ID · ' + lr.seconds + ' 秒' + (lr.aborted ? ' · 本轮已中止' : '') + (lr.rejected_skipped ? ' · ' + lr.rejected_skipped + ' 个拒稿未列出' : '')) : '';
 
     var seen = {}, sel = $('decision'), cur = state.decision, opts = '<option value="">全部决定 / All decisions</option>';
     Object.keys(ps).forEach(function (id) { var d = ps[id].decision || ''; seen[d] = (seen[d] || 0) + 1; });
