@@ -178,6 +178,7 @@ def main():
 
     stats = dict(public=0, not_public=0, challenge=0, rejected_skipped=0, unknown=0, error=0)
     papers, error_ids, unknown_sample = {}, set(), None
+    challenge_ids = set()
     consecutive_challenge, aborted = 0, False
     t0 = time.time()
     for i in range(1, len(ids) + 1):
@@ -192,6 +193,7 @@ def main():
             status = p["status"]
             if status == "challenge":
                 stats["challenge"] += 1
+                challenge_ids.add(key)
                 consecutive_challenge += 1
                 if consecutive_challenge >= CHALLENGE_ABORT_AFTER:
                     # The site is answering every request with its browser check.
@@ -220,13 +222,15 @@ def main():
             print("progress %d/%d elapsed %.0fs %s" % (i, len(ids), time.time() - t0, json.dumps(stats)),
                   file=sys.stderr)
 
-    for key in error_ids:  # keep last good data for ids that failed this run
+    # ids that got an error or a bot-challenge page say nothing about the paper:
+    # keep whatever was last known for them instead of dropping it
+    for key in error_ids | challenge_ids:
         if key in prev:
             papers[key] = prev[key]
 
     # alert codes are translated into user-facing text by docs/index.html
     alert = None
-    if aborted:
+    if aborted or (stats["challenge"] > 0.2 * len(ids) and prev):
         alert = "challenge"
     elif stats["unknown"] > 0.5 * len(ids) and prev:
         alert = "unknown_layout"
