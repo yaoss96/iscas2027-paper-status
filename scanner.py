@@ -249,7 +249,7 @@ def main():
         "updated_at": now_iso(), "range": [a.start, a.end],
         "last_run": dict(requests=sum(stats.values()), seconds=round(time.time() - t0, 1),
                          finished=now_iso(), aborted=aborted, workers=nworkers, delay=a.delay, **stats),
-        "public_total": len(papers) or len(prev), "alert": alert,
+        "public_total": len(prev) if (alert and prev) else len(papers), "alert": alert,
     })
 
     print("requests=%d public=%d run=%s elapsed=%.0fs out=%s"
