@@ -52,7 +52,7 @@ footer div { margin-top:4px; }
 <body>
 <div class="wrap">
   <h1>ISCAS 2027 论文状态 <small>Paper Status</small></h1>
-  <div class="sub">数据来源：epapers2.org 公开页面（匿名可见，仅收录已有公开状态的论文）· 扫描范围 Paper ID 1000–5000 · 后台每小时重新扫描一轮（一轮约 40 分钟），打开或刷新本页即可看到最新结果</div>
+  <div class="sub">数据来源：epapers2.org 公开页面（匿名可见，仅收录已有公开状态的论文）· 扫描范围 Paper ID 1000–5000 · 后台每 3 分钟探测一次站点状态，站点正常时立即扫描一轮（20 并发，约 10 分钟）</div>
 
   <div class="cards">
     <div class="card"><div class="k">公开论文 / Public papers</div><div class="v" id="c-public">–</div><div class="s" id="c-public-sub">&nbsp;</div></div>
@@ -60,6 +60,7 @@ footer div { margin-top:4px; }
     <div class="card"><div class="k">最近一轮完成 / Last sweep</div><div class="v" id="c-finished" style="font-size:18px">–</div><div class="s" id="c-finished-sub">&nbsp;</div></div>
   </div>
   <div class="alert" id="alert" style="display:none"></div>
+  <div class="status" id="probe">&nbsp;</div>
   <div class="status" id="status">加载中…</div>
 
   <div class="bar">
@@ -93,7 +94,7 @@ footer div { margin-top:4px; }
 <script>
 (function () {
   var ROWS_LIMIT = 600, DAY = 86400000;
-  var papers = null, status = null;
+  var papers = null, status = null, probe = null;
   var state = { q: '', decision: '', onlynew: false, sort: 'id', dir: 1 };
   function $(id) { return document.getElementById(id); }
 
@@ -116,8 +117,9 @@ footer div { margin-top:4px; }
     });
   }
   function load() {
-    return Promise.all([getJSON('papers.json'), getJSON('status.json')]).then(function (p) {
-      papers = p[0]; status = p[1];
+    return Promise.all([getJSON('papers.json'), getJSON('status.json'),
+                        getJSON('probe.json').catch(function () { return null; })]).then(function (p) {
+      papers = p[0]; status = p[1]; probe = p[2];
       $('status').className = 'status';
       $('status').textContent = '';
       render();
@@ -168,6 +170,15 @@ footer div { margin-top:4px; }
     var ps = (papers && papers.papers) || {};
     var kept = Object.keys(ps).length;
     renderAlert();
+    if (probe && probe.challenge) {
+      $('probe').className = 'status err';
+      $('probe').textContent = '站点当前处于人机验证状态（自 ' + fmt(probe.since) + ' 起），后台每 ' + (probe.probe_interval_sec / 60) + ' 分钟自动探测一次，恢复正常后立即开始扫描。';
+    } else if (probe) {
+      $('probe').className = 'status';
+      $('probe').textContent = '站点正常（最近一次探测后状态未变）。后台每 ' + (probe.probe_interval_sec / 60) + ' 分钟探测一次，正常时立即开始一轮扫描。';
+    } else {
+      $('probe').textContent = '';
+    }
     $('c-public').textContent = lr.public > 0 ? lr.public : kept;
     $('c-public-sub').textContent = papers ? ('公开名单上次变化于 ' + rel(papers.updated_at) + (lr.public ? '' : '（保留的旧数据）')) : '等待首轮扫描';
     $('c-notpublic').textContent = lr.aborted ? '未获取' : (lr.not_public != null ? lr.not_public : '–');

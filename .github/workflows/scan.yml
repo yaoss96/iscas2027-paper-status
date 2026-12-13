@@ -1,13 +1,15 @@
 name: scan
 
-# Full anonymous sweep of paper ids 1000..5000 once every hour; results are
-# committed to docs/ and served by GitHub Pages.
+# Anonymous sweep of paper ids 1000..5000 whenever the epapers2 site is not
+# serving its anti-bot challenge page.  Results are committed to docs/ and
+# served by GitHub Pages.
 #
-# GitHub's cron scheduler is best-effort (runs are routinely delayed by minutes
-# or hours), so the job does not depend on it alone: once started it keeps
-# looping  scan -> commit -> wait -> scan  for about 2.5 hours and then
-# re-queues itself through workflow_dispatch.  The cron entry only has to
-# restart the chain if it ever breaks.
+# Loop inside the job (GitHub's cron scheduler is far too unreliable on its own):
+#   every PROBE_INTERVAL_SEC:  probe a handful of ids with one connection
+#     challenge page present  -> skip, wait, probe again (near-zero load)
+#     site answering normally -> full 20-worker sweep (~10 min), commit, wait
+# After MAX_RUN_MIN the job re-queues itself through workflow_dispatch; the
+# hourly cron entry only has to restart the chain if it ever breaks.
 on:
   schedule:
     - cron: "0 * * * *"
@@ -22,17 +24,17 @@ permissions:
   contents: write
   actions: write        # allows the job to re-queue itself (workflow_dispatch)
 
-# never two sweeps at once: a new run (cron or self-dispatched) waits until the
+# never two jobs at once: a new run (cron or self-dispatched) waits until the
 # running one finishes; extra pending runs collapse into the newest one
 concurrency:
   group: scan
   cancel-in-progress: false
 
 env:
-  SCAN_WORKERS: ${{ vars.SCAN_WORKERS || '5' }}
+  SCAN_WORKERS: ${{ vars.SCAN_WORKERS || '20' }}
   SCAN_DELAY: ${{ vars.SCAN_DELAY || '3.0' }}
-  SWEEP_INTERVAL_MIN: "60"   # start a new sweep every N minutes
-  MAX_RUN_MIN: "150"         # hand over to a fresh run after this many minutes
+  PROBE_INTERVAL_SEC: ${{ vars.PROBE_INTERVAL_SEC || '180' }}   # probe cadence: 3 min
+  MAX_RUN_MIN: "150"                                            # hand over to a fresh run after this
 
 jobs:
   scan:
@@ -45,7 +47,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Sweep loop (scan, commit, wait, repeat)
+      - name: Loop (probe every 3 min, sweep when the site is not challenging)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -54,27 +56,50 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           run_start=$(date +%s)
           sweep=0
+          state=""          # "" | ok | challenge
+          state_since=""
           while :; do
-            sweep=$((sweep + 1))
-            echo "=== sweep $sweep started at $(date -u +%H:%M:%SZ) ==="
-            t0=$(date +%s)
-            python scanner.py
-            git add docs/papers.json docs/status.json
-            if git diff --cached --quiet; then
-              echo "no data changes"
+            if [ $(( ($(date +%s) - run_start) / 60 )) -ge "$MAX_RUN_MIN" ]; then
+              echo "max run time reached, handing over"
+              break
+            fi
+            echo "=== probe at $(date -u +%H:%M:%SZ) ==="
+            probe=$(python scanner.py --start 1015 --end 1019 --workers 1 --delay 1 \
+                      --out-dir "$RUNNER_TEMP/probe" 2>/dev/null || true)
+            echo "$probe"
+            if echo "$probe" | grep -q '"challenge": 0' && echo "$probe" | grep -q '"error": 0'; then
+              new_state="ok"
             else
-              git commit -m "data: update paper status [skip ci]"
-              git push
+              new_state="challenge"
+            fi
+            if [ "$new_state" != "$state" ]; then
+              state="$new_state"
+              state_since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+              printf '{"challenge": %s, "since": "%s", "probe_interval_sec": %s}\n' \
+                "$([ "$state" = challenge ] && echo true || echo false)" "$state_since" "$PROBE_INTERVAL_SEC" > docs/probe.json
+              git add docs/probe.json
+              git diff --cached --quiet || { git commit -m "data: site state -> $state [skip ci]"; git push; }
+            fi
+            if [ "$state" = ok ]; then
+              sweep=$((sweep + 1))
+              echo "=== site OK; sweep $sweep started at $(date -u +%H:%M:%SZ) ==="
+              python scanner.py
+              git add docs/papers.json docs/status.json
+              if git diff --cached --quiet; then
+                echo "no data changes"
+              else
+                git commit -m "data: update paper status [skip ci]"
+                git push
+              fi
+            else
+              echo "=== bot challenge present (or probe failed); sweep skipped ==="
             fi
             if [ $(( ($(date +%s) - run_start) / 60 )) -ge "$MAX_RUN_MIN" ]; then
               echo "max run time reached, handing over"
               break
             fi
-            wait=$(( SWEEP_INTERVAL_MIN * 60 - ($(date +%s) - t0) ))
-            if [ "$wait" -gt 0 ]; then
-              echo "sleeping ${wait}s before the next sweep"
-              sleep "$wait"
-            fi
+            echo "sleeping ${PROBE_INTERVAL_SEC}s"
+            sleep "$PROBE_INTERVAL_SEC"
           done
 
       - name: Re-queue the next run
